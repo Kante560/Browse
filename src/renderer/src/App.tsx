@@ -71,7 +71,13 @@ export function App() {
         setSync(s)
         if (!s.enabled) setResults({})
       }),
-      z.sync.onResult((r) => setResults((prev) => ({ ...prev, [r.profileId]: r })))
+      z.sync.onResult((r) =>
+        setResults((prev) => {
+          // A routine scroll that worked must not hide a problem from the action before it.
+          if (r.status === 'ok' && (r.kind === 'scroll' || r.kind === 'prepare') && prev[r.profileId]) return prev
+          return { ...prev, [r.profileId]: r }
+        })
+      )
     ]
     return () => offs.forEach((off) => off())
   }, [])

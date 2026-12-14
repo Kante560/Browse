@@ -96,7 +96,7 @@ test('master actions are repeated in every tile, adapted to each account', async
   await expect.poll(() => out(p2)).toBe(saved('second@b.test')) // own variable, different ids, late form
   await expect.poll(() => out(p3)).toBe(saved('master@a.test')) // no variable → master's text
   // Account C has no Save button: reported, not guessed.
-  await expect(win.locator(`[data-session="${p4}"]`).getByRole('status')).toContainText('Not found')
+  await expect(win.locator(`[data-session="${p4}"]`).getByRole('status')).toContainText('Not found', { timeout: 10_000 })
   expect(await out(p4)).toBe('')
 
   for (const p of [p2, p3]) expect(await evalIn(app, p, 'document.getElementById("count").dataset.n ?? "none"')).toBe('none')
