@@ -31,6 +31,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
+      - name: Install the Electron binary up front (parallel tests otherwise race to install it)
+        run: node node_modules/electron/install.js && npx electron --version
+        env: { ELECTRON_RUN_AS_NODE: '1' }
       - name: Allow Chromium's sandbox (Ubuntu 24.04 AppArmor)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run typecheck
@@ -67,6 +70,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
+      - name: Install the Electron binary up front (parallel tests otherwise race to install it)
+        run: node node_modules/electron/install.js && npx electron --version
+        env: { ELECTRON_RUN_AS_NODE: '1' }
 
       - name: Tag matches package.json version
         if: startsWith(github.ref, 'refs/tags/')
