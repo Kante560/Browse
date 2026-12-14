@@ -1,0 +1,58 @@
+{
+  "name": "zync",
+  "productName": "Zync",
+  "version": "0.1.0",
+  "description": "Run several isolated browser accounts side by side and mirror your actions across them.",
+  "main": "./out/main/index.js",
+  "author": {
+    "name": "Zync",
+    "email": "Kante560@users.noreply.github.com"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.dom.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "bench": "npm run build && playwright test --project=bench --no-deps",
+    "dist:linux": "npm run build && electron-builder --linux --config electron-builder.config.cjs --publish never",
+    "dist:win": "npm run build && electron-builder --win --config electron-builder.config.cjs --publish never",
+    "dist": "npm run build && electron-builder --linux --win --config electron-builder.config.cjs --publish never",
+    "release": "npm run build && electron-builder --config electron-builder.config.cjs --publish always",
+    "test:packaged": "node scripts/test-packaged.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "jsdom": "^31.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/Kante560/Browse",
+  "desktopName": "zync.desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kante560/Browse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kante560/Browse/issues"
+  }
+}

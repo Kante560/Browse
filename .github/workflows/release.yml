@@ -1,0 +1,119 @@
+# Zync CI + release.
+#   push / PR      → typecheck, unit tests, e2e (dev build)
+#   tag v*.*.*     → the above, then build Linux + Windows, test the PACKAGED apps,
+#                    and attach everything to a DRAFT GitHub release (publish it by hand after a smoke test).
+# Code signing is not configured yet: see docs/RELEASE.md.
+name: CI / Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - name: Allow Chromium's sandbox (Ubuntu 24.04 AppArmor)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run typecheck
+      - run: npm test
+      - name: End-to-end (dev build)
+        run: xvfb-run --auto-servernum npm run test:e2e -- --project=e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-results, path: test-results/, retention-days: 7 }
+
+  build:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            dist: dist:linux
+            files: |
+              dist/*.AppImage
+              dist/*.deb
+              dist/latest-linux.yml
+          - os: windows-latest
+            dist: dist:win
+            files: |
+              dist/*.exe
+              dist/*.exe.blockmap
+              dist/latest.yml
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+
+      - name: Tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME ≠ package.json v$v"; exit 1; }
+
+      # GITHUB_REPOSITORY is set by Actions, so the build embeds the GitHub Releases update feed.
+      # Set the repo variable ZYNC_UPDATE_URL instead to use your own static host.
+      - name: Build installers
+        run: npm run ${{ matrix.dist }}
+        env:
+          ZYNC_UPDATE_URL: ${{ vars.ZYNC_UPDATE_URL }}
+
+      - name: Test the packaged app (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run --auto-servernum npm run test:packaged
+      - name: Test the packaged app (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:packaged
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zync-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: packaged-e2e-${{ runner.os }}, path: test-results/, retention-days: 7 }
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: ls -la dist
+      - name: Draft release with installers and update feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --draft --title "Zync $GITHUB_REF_NAME" --generate-notes
