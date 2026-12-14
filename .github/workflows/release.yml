@@ -24,7 +24,11 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -35,14 +39,19 @@ jobs:
         run: node node_modules/electron/install.js && npx electron --version
         env: { ELECTRON_RUN_AS_NODE: '1' }
       - name: Allow Chromium's sandbox (Ubuntu 24.04 AppArmor)
+        if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run typecheck
       - run: npm test
-      - name: End-to-end (dev build)
-        run: xvfb-run --auto-servernum npm run test:e2e -- --project=e2e
+      - name: End-to-end (dev build, Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1920x1080x24 -maxclients 1024" npm run test:e2e -- --project=e2e
+      - name: End-to-end (dev build, Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:e2e -- --project=e2e
       - uses: actions/upload-artifact@v7
         if: failure()
-        with: { name: e2e-results, path: test-results/, retention-days: 7 }
+        with: { name: 'e2e-results-${{ runner.os }}', path: test-results/, retention-days: 7 }
 
   build:
     needs: test
@@ -92,7 +101,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          xvfb-run --auto-servernum npm run test:packaged
+          xvfb-run --auto-servernum -s "-screen 0 1920x1080x24 -maxclients 1024" npm run test:packaged
       - name: Test the packaged app (Windows)
         if: runner.os == 'Windows'
         run: npm run test:packaged

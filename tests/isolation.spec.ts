@@ -69,8 +69,15 @@ test.describe('profile isolation', () => {
     expect(await win.evaluate((id) => window.zync.profiles.remove(id), p1)).toBe(true)
     await expect(win.locator('[data-session]')).toHaveCount(3)
     expect(await profileIds(win)).not.toContain(p1)
-    expect(existsSync(join(dataDir, 'Partitions', `profile-${p1}`))).toBe(false)
-
+    const folder = join(dataDir, 'Partitions', `profile-${p1}`)
     await app.close()
+
+    // Windows may keep the folder locked while Zync runs; it must be gone after the next start.
+    if (existsSync(folder)) {
+      const again = await launchApp(dataDir)
+      await expect.poll(() => existsSync(folder)).toBe(false)
+      await again.app.close()
+    }
+    expect(existsSync(folder)).toBe(false)
   })
 })

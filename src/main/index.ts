@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
@@ -189,13 +190,39 @@ async function deleteProfile(id: string): Promise<boolean> {
   sessions?.destroy(id)
   await sessions?.clearData(id)
   store.remove(id)
-  // Best effort: remove the partition folder too (may be locked on Windows until restart).
-  await rm(join(app.getPath('userData'), 'Partitions', partitionFor(id).replace('persist:', '')), {
-    recursive: true,
-    force: true
-  }).catch(() => {})
+  // Remove the partition folder now, and again on the next start before anything loads:
+  // Chromium may write the session back to disk at shutdown, and Windows locks its files while Zync runs.
+  await wipePartition(id)
+  setPendingWipes([...pendingWipes(), id])
   profilesChanged()
   return true
+}
+
+const partitionDir = (id: string): string =>
+  join(app.getPath('userData'), 'Partitions', partitionFor(id).replace('persist:', ''))
+
+async function wipePartition(id: string): Promise<boolean> {
+  await rm(partitionDir(id), { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
+  return !existsSync(partitionDir(id))
+}
+
+function pendingWipes(): string[] {
+  try {
+    const v = JSON.parse(store.getSetting('pendingWipes') ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && isId(x)) : []
+  } catch {
+    return []
+  }
+}
+
+const setPendingWipes = (ids: string[]): void => store.setSetting('pendingWipes', JSON.stringify(ids))
+
+/** Finish deleting profiles whose folders were locked last time. */
+async function finishPendingWipes(): Promise<void> {
+  const left: string[] = []
+  for (const id of pendingWipes()) if (!store.get(id) && !(await wipePartition(id))) left.push(id)
+  setPendingWipes(left)
+  if (left.length) log.warn('Could not remove deleted profile folders', left)
 }
 
 async function clearProfileData(id: string): Promise<boolean> {
@@ -505,9 +532,10 @@ ipcMain.on('update:install', (e) => {
   if (fromShell(e)) updater?.install()
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   log.info(`Zync ${app.getVersion()} starting`, { platform: process.platform, electron: process.versions.electron })
   store = openStore()
+  await finishPendingWipes()
   buildAppMenu()
   createWindow()
   updater = startUpdater(() => mainWindow)

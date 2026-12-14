@@ -90,14 +90,20 @@ export const evalIn = <T>(app: ElectronApplication, profileId: string, js: strin
     [profileId, js] as const
   ) as Promise<T>
 
-/** Playwright page for a profile's tile, found by a "pid" cookie the test set earlier. */
+/** Playwright page for a profile's tile: tag the tile's document from the main process, then find that page. */
 export async function tilePage(app: ElectronApplication, profileId: string): Promise<Page> {
+  const tag = (): Promise<unknown> =>
+    evalIn(app, profileId, `document.documentElement.dataset.zyncTile = ${JSON.stringify(profileId)}`).catch(() => null)
+  const tagOf = (p: Page): Promise<string> =>
+    Promise.race([
+      p.evaluate(() => document.documentElement.dataset['zyncTile'] ?? '').catch(() => ''),
+      new Promise<string>((r) => setTimeout(() => r(''), 1000))
+    ])
   for (let i = 0; i < 150; i++) { // up to 15 s: a profile's first page load is slow on busy CI machines
-    for (const p of app.windows()) {
-      if (p.url().startsWith('http') && (await p.evaluate(() => document.cookie).catch(() => '')).includes(`pid=${profileId}`))
-        return p
-    }
+    await tag()
+    for (const p of app.windows()) if (p.url().startsWith('http') && (await tagOf(p)) === profileId) return p
     await new Promise((r) => setTimeout(r, 100))
   }
-  throw new Error(`No tile page for ${profileId}`)
+  const seen = await Promise.all(app.windows().map(async (p) => `${p.url()} [${await tagOf(p)}]`))
+  throw new Error(`No tile page for ${profileId}. Pages: ${seen.join(', ')}`)
 }
