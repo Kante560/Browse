@@ -96,7 +96,15 @@ test('master actions are repeated in every tile, adapted to each account', async
   await expect.poll(() => out(p2)).toBe(saved('second@b.test')) // own variable, different ids, late form
   await expect.poll(() => out(p3)).toBe(saved('master@a.test')) // no variable → master's text
   // Account C has no Save button: reported, not guessed.
-  await expect(win.locator(`[data-session="${p4}"]`).getByRole('status')).toContainText('Not found', { timeout: 10_000 })
+  try {
+    await expect(win.locator(`[data-session="${p4}"]`).getByRole('status')).toContainText('Not found', { timeout: 10_000 })
+  } catch (e) {
+    // Diagnose from CI annotations: what every tile reported, and what C's page looks like.
+    await win.getByRole('button', { name: /^Activity/ }).click()
+    const log = await win.getByRole('region', { name: 'Activity' }).innerText().catch(() => '?')
+    const page = await evalIn<string>(app, p4, 'location.pathname + " | " + document.body.innerText.slice(0, 200)').catch(() => '?')
+    throw new Error(`${(e as Error).message}\n--- activity ---\n${log}\n--- tile C ---\n${page}`)
+  }
   expect(await out(p4)).toBe('')
 
   for (const p of [p2, p3]) expect(await evalIn(app, p, 'document.getElementById("count").dataset.n ?? "none"')).toBe('none')
