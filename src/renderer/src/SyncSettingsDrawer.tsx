@@ -3,6 +3,9 @@ import { DEFAULT_RISKY_WORDS } from '@shared/guard'
 
 /** App-wide sync settings: risky-click confirmation and its word list. */
 export function SyncSettingsDrawer({ confirmRisky, onClose }: { confirmRisky: boolean; onClose: () => void }) {
+  // Show the change at once; the main process confirms it via sync state shortly after.
+  const [confirm, setConfirm] = useState(confirmRisky)
+  useEffect(() => setConfirm(confirmRisky), [confirmRisky])
   const [words, setWords] = useState('')
   const [saved, setSaved] = useState(false)
 
@@ -35,8 +38,11 @@ export function SyncSettingsDrawer({ confirmRisky, onClose }: { confirmRisky: bo
           <input
             type="checkbox"
             aria-label="Confirm risky clicks"
-            checked={confirmRisky}
-            onChange={(e) => window.zync?.sync.confirmRisky(e.target.checked)}
+            checked={confirm}
+            onChange={(e) => {
+              setConfirm(e.target.checked)
+              window.zync?.sync.confirmRisky(e.target.checked)
+            }}
             className="mt-0.5 size-4 accent-[#6d8bff]"
           />
           <span>
