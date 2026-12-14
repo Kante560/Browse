@@ -32,6 +32,7 @@ async function setup() {
   const { app, win } = await launchApp(undefined, { ZYNC_SYNC_TIMEOUT_MS: '800' })
   const ids = await profileIds(win)
   for (const id of ids) await go(win, id, `${site.url}/mark?pid=${id}`)
+  for (const id of ids) await expect.poll(() => evalIn(app, id, 'document.title'), { timeout: 15_000 }).toBe('marked')
   await go(win, ids[0], `${site.url}/master`)
   for (const id of ids) await expect.poll(() => evalIn(app, id, 'document.title')).not.toBe('')
   await win.getByRole('switch', { name: 'Sync' }).click()

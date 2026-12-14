@@ -63,6 +63,8 @@ test('master actions are repeated in every tile, adapted to each account', async
   const [p1, p2, p3, p4] = await profileIds(win)
   const variants: Record<string, string> = { [p1]: 'A', [p2]: 'B', [p3]: 'A', [p4]: 'C' }
   for (const p of [p1, p2, p3, p4]) await go(win, p, `${site.url}/mark?pid=${p}&v=${variants[p]}`)
+  // Each account's cookies must be set before sync navigation replaces these pages.
+  for (const p of [p1, p2, p3, p4]) await expect.poll(() => evalIn(app, p, 'document.title'), { timeout: 15_000 }).toBe('marked')
   await updateProfile(win, p1, { variables: { email: 'master@a.test' } })
   await updateProfile(win, p2, { variables: { email: 'second@b.test' } })
 
