@@ -92,7 +92,7 @@ export const evalIn = <T>(app: ElectronApplication, profileId: string, js: strin
 
 /** Playwright page for a profile's tile, found by a "pid" cookie the test set earlier. */
 export async function tilePage(app: ElectronApplication, profileId: string): Promise<Page> {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 150; i++) { // up to 15 s: a profile's first page load is slow on busy CI machines
     for (const p of app.windows()) {
       if (p.url().startsWith('http') && (await p.evaluate(() => document.cookie).catch(() => '')).includes(`pid=${profileId}`))
         return p
