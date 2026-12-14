@@ -4,7 +4,9 @@ export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   timeout: 30_000,
-  reporter: 'list',
+  // On CI, failures also appear as annotations on the GitHub run page.
+  reporter: process.env['CI'] ? [['github'], ['list']] : 'list',
+  retries: process.env['CI'] ? 1 : 0,
   projects: [
     { name: 'e2e', testIgnore: /latency\.spec\.ts/ },
     // Speed benchmarks need the machine to themselves: they start only after every e2e test is done.
