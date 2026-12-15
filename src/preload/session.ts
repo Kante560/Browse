@@ -175,6 +175,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 async function find(target: TargetDescriptor, timeoutMs: number): Promise<{ el: Element; how: string } | Reply> {
   const until = Date.now() + timeoutMs
   for (;;) {
+    if (leaving) return { status: 'navigating' }
     const r = resolve(document, target)
     if (r.ok) return { el: r.el, how: r.how }
     if (Date.now() >= until) return { status: r.status, detail: r.detail }

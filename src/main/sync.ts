@@ -173,7 +173,12 @@ export class SyncEngine {
     this.ensureMaster()
     const ids = new Set(this.profiles().map((p) => p.id))
     for (const id of this.paused) if (!ids.has(id)) this.paused.delete(id)
-    for (const p of this.profiles()) this.host.webContents(p.id)?.send('sync:role', this.role(p.id))
+    for (const p of this.profiles()) {
+      const wc = this.host.webContents(p.id)
+      if (!wc || wc.isDestroyed()) continue
+      track(wc) // follow page readiness from now on
+      wc.send('sync:role', this.role(p.id))
+    }
     this.events.state(this.state())
   }
 
@@ -279,7 +284,7 @@ export class SyncEngine {
       if (!wc || wc.isDestroyed() || !wc.getURL()) continue
       // After anything already queued for this tile, but not part of the queue itself.
       const reply = (this.queues.get(p.id) ?? Promise.resolve())
-        .then(() => idle(wc))
+        .then(() => ready(wc))
         .then(() => this.askOnPage(wc, { op: 'locate', target, timeoutMs: FIND_TIMEOUT_MS }))
         .catch((): Reply => ({ status: 'not_found', detail: 'Prepare failed' }))
       this.prepared.set(p.id, { key, at: performance.now(), reply })
@@ -307,7 +312,7 @@ export class SyncEngine {
 
     const wc = this.host.webContents(slave.id)
     if (!wc || wc.isDestroyed() || !wc.getURL()) return { status: 'not_found', detail: 'No page open in this tile' }
-    await idle(wc)
+    await ready(wc)
 
     // Anything other than typing ends a typing run in this tile.
     if (action.kind !== 'input') this.typed.delete(slave.id)
@@ -390,11 +395,11 @@ export class SyncEngine {
     return { status: 'navigating' }
   }
 
-  /** After an action that may navigate: give it a moment to start, then wait for the load. */
+  /** After an action that may navigate: give it a moment to start, then wait until the new page is usable. */
   private async settle(id: string): Promise<void> {
     await sleep(150)
     const wc = this.host.webContents(id)
-    if (wc && !wc.isDestroyed()) await idle(wc)
+    if (wc && !wc.isDestroyed()) await ready(wc)
   }
 
   private ask(
@@ -408,18 +413,26 @@ export class SyncEngine {
   ): Promise<Reply> {
     const reqId = this.nextReqId++
     const limit = ('timeoutMs' in req ? req.timeoutMs : 0) + 3000
+    track(wc)
     return new Promise<Reply>((done) => {
-      const timer = setTimeout(() => {
+      // The page that got the request is being replaced: it will never answer. Wait for the new one instead.
+      const away = (details: { isMainFrame?: boolean; isSameDocument?: boolean }): void => {
+        if (details?.isMainFrame && !details.isSameDocument) finish({ status: 'navigating' })
+      }
+      const gone = (): void => finish({ status: 'navigating' })
+      const finish = (r: Reply): void => {
+        clearTimeout(timer)
         this.replies.delete(reqId)
-        done({ status: 'not_found', detail: 'The page did not answer (it may have navigated away)' })
-      }, limit)
-      this.replies.set(reqId, {
-        wcId: wc.id,
-        done: (r) => {
-          clearTimeout(timer)
-          done(r)
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-start-navigation', away)
+          wc.removeListener('did-navigate', gone)
         }
-      })
+        done(r)
+      }
+      const timer = setTimeout(() => finish({ status: 'not_found', detail: 'The page did not answer' }), limit)
+      this.replies.set(reqId, { wcId: wc.id, done: finish })
+      wc.on('did-start-navigation', away)
+      wc.on('did-navigate', gone) // the request may have reached the old page in its last moments
       wc.send('sync:do', { reqId, ...req })
     })
   }
@@ -427,33 +440,66 @@ export class SyncEngine {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-/** Wait for a load that is starting (or already running) to finish. */
-async function nextPage(wc: WebContents): Promise<void> {
-  if (!wc.isLoading()) {
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(done, 2000)
-      function done(): void {
-        clearTimeout(timer)
-        wc.removeListener('did-start-loading', done)
-        resolve()
-      }
-      wc.once('did-start-loading', done)
-    })
+/**
+ * Page readiness per tile. A tile may act once its new page's DOM is ready, like a person would;
+ * waiting for every image, ad and tracker to finish ("load") is what made tiles fall behind.
+ */
+const pages = new WeakMap<WebContents, { ready: boolean; waiters: (() => void)[] }>()
+
+function track(wc: WebContents): { ready: boolean; waiters: (() => void)[] } {
+  let st = pages.get(wc)
+  if (st) return st
+  const state = { ready: !wc.isLoading(), waiters: [] as (() => void)[] }
+  st = state
+  pages.set(wc, state)
+  const setReady = (): void => {
+    state.ready = true
+    for (const w of state.waiters.splice(0)) w()
   }
-  await idle(wc)
+  wc.on('did-start-navigation', (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
+    if (details?.isMainFrame && !details.isSameDocument) state.ready = false
+  })
+  wc.on('dom-ready', setReady)
+  wc.on('did-stop-loading', setReady) // also covers downloads, 204s and stopped loads
+  wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
+    // -3 (ERR_ABORTED) is the old page's unfinished load being cancelled by the new navigation: not ready yet.
+    if (isMainFrame && code !== -3) setReady()
+  })
+  return state
 }
 
-function idle(wc: WebContents, ms = LOAD_TIMEOUT_MS): Promise<void> {
-  if (!wc.isLoading()) return Promise.resolve()
+/** Resolve once the tile's current page can be used (DOM ready), or after the load timeout. */
+function ready(wc: WebContents, ms = LOAD_TIMEOUT_MS): Promise<void> {
+  const st = track(wc)
+  if (st.ready || wc.isDestroyed()) return Promise.resolve()
   return new Promise((resolve) => {
     const timer = setTimeout(done, ms)
     function done(): void {
       clearTimeout(timer)
-      wc.removeListener('did-stop-loading', done)
       resolve()
     }
-    wc.once('did-stop-loading', done)
+    st.waiters.push(done)
   })
+}
+
+/** The page said it is leaving: wait for the navigation to start (if it hasn't), then for the new page. */
+async function nextPage(wc: WebContents): Promise<void> {
+  const st = track(wc)
+  if (st.ready) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(done, 2000) // a cancelled navigation never starts
+      function done(): void {
+        clearTimeout(timer)
+        wc.removeListener('did-start-navigation', started)
+        resolve()
+      }
+      function started(details: { isMainFrame?: boolean; isSameDocument?: boolean }): void {
+        if (details?.isMainFrame && !details.isSameDocument) done()
+      }
+      wc.on('did-start-navigation', started)
+    })
+  }
+  await ready(wc)
 }
 
 // ---- Validation of actions coming from a tile ---------------------------------
