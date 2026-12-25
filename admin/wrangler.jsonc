@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zync-admin",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The dashboard. Only /api and /v1 run code; static files are free and unlimited.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/v1/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  // SQLite-backed: the only kind on the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "ratelimits": [
+    { "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 8, "period": 60 } },
+    { "name": "CONNECT_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // Secret (never here): ADMIN_PASSWORD, at least 12 characters.
+  "observability": { "enabled": true }
+}

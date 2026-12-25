@@ -31,8 +31,17 @@ Local builds have no update feed unless `ZYNC_UPDATE_URL` or `GITHUB_REPOSITORY`
 Apps check 15 s after start, then every 4 h. Updates download in the background, and the footer shows "Update to <v> — restart".
 `ZYNC_DISABLE_UPDATES=1` turns updates off.
 
+## Server address (required for releases)
+
+Release builds ask for an access key and connect to the admin server (`admin/README.md`). Deploy it first, then set the
+GitHub repo variable `ZYNC_SERVER_URL`, for example `https://zync-admin.<you>.workers.dev`. The address is baked in at build
+time, and tagged builds fail without it. Once released, keep that address working: installed apps depend on it.
+
+Builds without the variable need no key. CI tests the packaged app in that form, then rebuilds it with the address for release.
+
 ## Release checklist
 
+0. Check the server is deployed and create a key for yourself.
 1. Bump `version` in `package.json`, for example `0.2.0`.
 2. Locally: `npm run typecheck && npm test && npm run test:e2e && npm run bench`.
 3. Commit, then `git tag v0.2.0 && git push --tags`.
@@ -43,6 +52,7 @@ Apps check 15 s after start, then every 4 h. Updates download in the background,
    - creates a **draft** release
 5. Smoke-test the draft's installers on clean machines (Windows 10/11, Ubuntu 22.04/24.04):
    - install and launch; the Terms screen appears, then accept
+   - enter your access key; you appear in the dashboard; disconnect yourself and reconnect
    - sign in on 2 tiles; mirror a click and some typing
    - set a proxy
    - restart and check logins are kept
@@ -56,7 +66,7 @@ Apps check 15 s after start, then every 4 h. Updates download in the background,
 - **Terms of Service:** the source is `docs/TERMS.md`, and users must accept it on first launch.
   - Bump `TERMS_VERSION` in `src/shared/terms.ts` to make everyone accept again after a change.
   - Have the terms reviewed by a lawyer before charging money.
-- Licensing: free during early access. License keys come in phase 8.
+- Licensing: free during early access. Access keys are managed in the admin dashboard.
 - Logs are written to `<userData>/logs/zync.log` (*Help → Open logs folder*). User data lives in:
   - `~/.config/Zync` on Linux
   - `%APPDATA%\Zync` on Windows

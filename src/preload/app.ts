@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
+  AccessState,
   AppInfo,
   LayoutId,
   Profile,
@@ -77,6 +78,14 @@ const api = {
     get: (): Promise<{ version: string; accepted: boolean }> => ipcRenderer.invoke('terms:get'),
     accept: (version: string): Promise<boolean> => ipcRenderer.invoke('terms:accept', version),
     decline: (): Promise<void> => ipcRenderer.invoke('terms:decline')
+  },
+
+  access: {
+    get: (): Promise<AccessState> => ipcRenderer.invoke('access:get'),
+    signIn: (key: string): void => ipcRenderer.send('access:signIn', key),
+    retry: (): void => ipcRenderer.send('access:retry'),
+    onState: (cb: (s: AccessState) => void) => subscribe('access:state', cb),
+    onMessage: (cb: (text: string) => void) => subscribe('access:message', cb)
   },
 
   settings: {

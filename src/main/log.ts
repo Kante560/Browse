@@ -4,7 +4,7 @@ import { app } from 'electron'
 
 /**
  * Plain local log file for support: <userData>/logs/zync.log (rotated at 5 MB, one old copy).
- * Nothing leaves the machine. Never log typed text, passwords or proxy credentials.
+ * This file never leaves the machine (what the server gets is defined in admin/shared/protocol.ts). Never log typed text, passwords or proxy credentials.
  */
 
 const MAX_BYTES = 5 * 1024 * 1024

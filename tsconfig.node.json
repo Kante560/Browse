@@ -22,6 +22,7 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "admin/shared/protocol.ts",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"
