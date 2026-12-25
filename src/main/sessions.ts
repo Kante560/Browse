@@ -77,13 +77,25 @@ export class SessionHost {
     await applyViewIdentity(wc, net)
   }
 
-  /** Close the profile's view (its stored data is kept). */
+  /** Close every page (stored data is kept), including one whose opening is still queued. */
+  closeAll(): void {
+    for (const id of new Set([...this.views.keys(), ...this.ready.keys()])) {
+      this.closeView(id)
+      void this.queue(id, async () => this.closeView(id))
+    }
+  }
+
+  /** Close the profile's view and forget its settings (its stored data is kept). */
   destroy(id: string): void {
+    this.closeView(id)
+    this.bounds.delete(id)
+    this.configs.delete(id)
+  }
+
+  private closeView(id: string): void {
     const view = this.views.get(id)
     this.views.delete(id)
-    this.bounds.delete(id)
     this.errors.delete(id)
-    this.configs.delete(id)
     if (!view) return
     if (!this.win.isDestroyed()) this.win.contentView.removeChildView(view)
     if (!view.webContents.isDestroyed()) view.webContents.close()

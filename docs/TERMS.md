@@ -1,6 +1,6 @@
 # Zync Terms of Service
 
-Version 1 — last updated 14 December 2026
+Version 2 — last updated 25 December 2026
 
 These terms are an agreement between you and the makers of Zync ("we"). They cover your use of the Zync desktop app ("Zync"). You must accept them to use Zync. If you use Zync for a company, you accept them for that company too.
 
@@ -37,13 +37,19 @@ You must not use Zync to:
 - harass, abuse or harm anyone
 - collect personal data without a lawful basis
 
-We may stop providing Zync to anyone who breaks these rules.
+We may block the access key of anyone who breaks these rules, and stop providing Zync to them.
 
 ## 5. Your data and privacy
 
-- Zync stores your profiles, cookies, logins, settings and logs **only on your computer**. Proxy passwords are encrypted with your operating system's keychain.
-- Zync has no account system and does not send us your browsing, your data or usage statistics.
-- Zync contacts the internet itself in only three ways:
+- Zync stores your profiles, cookies, logins, settings and detailed logs **only on your computer**. Proxy passwords and your access key are encrypted with your operating system's keychain, where one is available.
+- Zync needs an access key. While Zync is open it stays connected to our server, so we can check your key, see that the service works and give support.
+- **What our server receives:** your access key, a random ID for this installation, your operating system, your Zync version, when you are online, your connection speed to our server, how many profiles you have, whether sync is on, how many repeated actions worked or failed, and the type of any crash.
+- **What Zync never sends us:** the websites you visit, what you type, your cookies, logins and passwords, your profile names, or your proxy details.
+- **What we keep:** the name we gave your key, when your key was last used, and a log of recent sign-ins, crashes and administrator actions. The log keeps the latest 5,000 entries for all users together.
+- **What we can do:** send you a message inside Zync, end your session, or block your key.
+- Our server runs on Cloudflare, which processes your IP address to deliver the connection. We use it briefly to limit repeated sign-in attempts and do not add it to our log.
+- If our server cannot be reached, Zync keeps working for 24 hours after its last contact, then locks until the server is back. Your data stays on your computer.
+- Apart from our server, Zync contacts the internet itself in only three ways:
   - **Update checks:** Zync downloads its update information from GitHub.
   - **Proxy checks:** when you choose *Test proxy* or *Match location*, Zync asks an IP-location service (ipinfo.io) about your proxy's address.
   - **Websites:** the websites you open are contacted directly or through your proxy, as with any browser.

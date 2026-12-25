@@ -1,13 +1,14 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { isValidLocale, isValidTimezone } from '@shared/geo'
 import { DEFAULT_RISKY_WORDS } from '@shared/guard'
 import { ISSUES_URL, TERMS_URL, TERMS_VERSION } from '@shared/terms'
 import { validateProxy } from '@shared/proxy'
 import { MAX_VARIABLES, VARIABLE_KEY } from '@shared/variables'
 import type {
+  AccessState,
   AppInfo,
   LayoutId,
   Profile,
@@ -19,6 +20,7 @@ import type {
   Rect,
   SessionCommand
 } from '@shared/types'
+import { Access, newDeviceId } from './access'
 import { ProxyAuth } from './auth'
 import { cleanUserAgent, registerProbeScheme } from './identity'
 import { ProfileStore } from './profiles'
@@ -67,6 +69,11 @@ let sessions: SessionHost | null = null
 let sync: SyncEngine | null = null
 let updater: ReturnType<typeof startUpdater> | null = null
 let store: ProfileStore
+/** null = built without a server address: Zync works without an access key. */
+let access: Access | null = null
+
+/** Baked in at build time (electron.vite.config.ts). Only dev runs may override it. */
+const SERVER_URL = (!app.isPackaged && process.env['ZYNC_SERVER_URL']) || __ZYNC_SERVER_URL__
 
 function openStore(): ProfileStore {
   const s = new ProfileStore(join(app.getPath('userData'), 'zync.db'), keychainCipher)
@@ -118,7 +125,12 @@ function createWindow(): BrowserWindow {
         if (s.masterId) store.setSetting('masterId', s.masterId)
         if (!win.isDestroyed()) win.webContents.send('sync:state', s)
       },
-      result: (r) => !win.isDestroyed() && win.webContents.send('sync:result', r),
+      result: (r) => {
+        if (!win.isDestroyed()) win.webContents.send('sync:result', r)
+        if (r.kind === 'scroll') return
+        if (r.status === 'ok') access?.countResult(true)
+        else if (['not_found', 'ambiguous', 'blocked', 'error'].includes(r.status)) access?.countResult(false)
+      },
       action: (a) => !win.isDestroyed() && win.webContents.send('sync:action', a)
     },
     {
@@ -129,7 +141,7 @@ function createWindow(): BrowserWindow {
   )
 
   // Nothing is loaded until the current Terms of Service are accepted.
-  if (termsAccepted()) startSessions()
+  if (termsAccepted()) begin()
 
   win.on('closed', () => {
     mainWindow = null
@@ -142,9 +154,64 @@ function createWindow(): BrowserWindow {
 
 let sessionsStarted = false
 
+/** After the terms: sign in first if this build has a server, otherwise open right away. */
+function begin(): void {
+  access?.start()
+  if (mayUse()) startSessions()
+}
+
+const accessState = (): AccessState => access?.state() ?? { status: 'off' }
+
+/** True while pages may be open. */
+const mayUse = (): boolean => termsAccepted() && ['off', 'open'].includes(accessState().status)
+
+function openAccess(): Access {
+  let deviceId = store.getSetting('deviceId')
+  if (!deviceId) store.setSetting('deviceId', (deviceId = newDeviceId()))
+  return new Access({
+    serverUrl: SERVER_URL,
+    version: app.getVersion(),
+    graceMs: app.isPackaged ? undefined : Number(process.env['ZYNC_GRACE_MS']) || undefined,
+    deviceId,
+    load: () => {
+      const v = store.getSetting('access')
+      return v && keychainCipher.decrypt(v)
+    },
+    save: (v) => store.setSetting('access', keychainCipher.encrypt(v)),
+    usage: () => ({ tiles: store.list().length, sync: !!sync?.state().enabled }),
+    onState: (s) => {
+      if (mayUse()) startSessions()
+      else stopSessions()
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('access:state', s)
+    },
+    onMessage: (text) => mainWindow?.webContents.send('access:message', text)
+  })
+}
+
+/** Close every page. Profiles, logins and the last page of each tile are kept. */
+function stopSessions(): void {
+  if (!sessionsStarted) return
+  sessionsStarted = false
+  sync?.setEnabled(false)
+  sessions?.closeAll()
+}
+
+async function signOut(): Promise<void> {
+  if (!access || !mainWindow || accessState().status === 'key') return
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    buttons: ['Sign out', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    message: 'Sign out of Zync?',
+    detail: 'You need your access key to sign in again. Your profiles and logins stay on this computer.'
+  })
+  if (response === 0) access.signOut()
+}
+
 /** Apply each profile's proxy/identity, then restore its last page (or start page). */
 function startSessions(): void {
-  if (sessionsStarted || !sessions) return
+  if (sessionsStarted || !sessions || !mayUse()) return
   sessionsStarted = true
   for (const p of store.list()) {
     void sessions.configure(p.id, netFor(p.id))
@@ -329,13 +396,21 @@ handle('terms:accept', (version): boolean => {
   store.setSetting('termsAccepted', TERMS_VERSION)
   store.setSetting('termsAcceptedAt', new Date().toISOString())
   log.info(`Terms v${TERMS_VERSION} accepted`)
-  startSessions()
+  begin()
   return true
 })
 
 handle('terms:decline', () => {
   log.info('Terms declined; quitting')
   app.quit()
+})
+
+handle('access:get', () => accessState())
+ipcMain.on('access:signIn', (e, key: unknown) => {
+  if (fromShell(e) && termsAccepted() && typeof key === 'string' && key.length <= 200) access?.signIn(key)
+})
+ipcMain.on('access:retry', (e) => {
+  if (fromShell(e) && termsAccepted()) access?.retry()
 })
 
 handle('app:info', (): AppInfo => ({
@@ -417,7 +492,7 @@ ipcMain.on('settings:setLayout', (e, v: unknown) => {
 })
 
 ipcMain.on('session:navigate', (e, id: unknown, input: unknown) => {
-  if (fromShell(e) && isId(id) && store.get(id) && typeof input === 'string') {
+  if (fromShell(e) && mayUse() && isId(id) && store.get(id) && typeof input === 'string') {
     const to = input.slice(0, 4096)
     void sessions?.navigate(id, to)
     if (sync?.isMirroring(id)) sync.mirror({ kind: 'navigate', to })
@@ -520,7 +595,8 @@ function buildAppMenu(): void {
         submenu: [
           { label: 'Terms of Service', click: () => void shell.openExternal(TERMS_URL) },
           { label: 'Report a problem', click: () => void shell.openExternal(ISSUES_URL) },
-          { label: 'Open logs folder', click: () => void shell.openPath(dirname(logFile())) }
+          { label: 'Open logs folder', click: () => void shell.openPath(dirname(logFile())) },
+          ...(access ? [{ type: 'separator' as const }, { label: 'Sign out…', click: () => void signOut() }] : [])
         ]
       }
     ])
@@ -536,6 +612,13 @@ app.whenReady().then(async () => {
   log.info(`Zync ${app.getVersion()} starting`, { platform: process.platform, electron: process.versions.electron })
   store = openStore()
   await finishPendingWipes()
+  if (SERVER_URL) {
+    access = openAccess()
+    powerMonitor.on('resume', () => access?.wake())
+    // Reason words only: messages and addresses stay in the local log.
+    app.on('render-process-gone', (_e, _wc, d) => d.reason !== 'clean-exit' && access?.crash(`page or window: ${d.reason}`))
+    app.on('child-process-gone', (_e, d) => d.reason !== 'clean-exit' && access?.crash(`${d.type}: ${d.reason}`))
+  }
   buildAppMenu()
   createWindow()
   updater = startUpdater(() => mainWindow)
@@ -548,4 +631,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('will-quit', () => store?.close())
+app.on('will-quit', () => {
+  access?.stop()
+  store?.close()
+})

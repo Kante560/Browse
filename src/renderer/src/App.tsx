@@ -9,6 +9,7 @@ import {
   type SyncState,
   type UpdateState
 } from '@shared/types'
+import { AccessStatus, AdminMessages } from './Access'
 import { ActivityPanel, useActivity } from './ActivityPanel'
 import { ProfileDrawer } from './ProfileDrawer'
 import { SessionTile } from './SessionTile'
@@ -182,6 +183,7 @@ export function App() {
         </div>
       </header>
 
+      <AdminMessages />
       {sync.enabled && sync.pending[0] && <ConfirmBar pending={sync.pending[0]} more={sync.pending.length - 1} />}
 
       <div className="flex min-h-0 flex-1">
@@ -260,6 +262,7 @@ export function App() {
         <span>Electron {info?.electron}</span>
         <span>Chromium {info?.chrome}</span>
         <span className="ml-auto" />
+        <AccessStatus />
         {update.status === 'downloading' && <span>Downloading update… {update.percent}%</span>}
         {update.status === 'ready' && (
           <button

@@ -11,7 +11,7 @@ Get the latest version from [Releases](https://github.com/Kante560/Browse/releas
 - **Windows:** `Zync-Setup-<version>.exe`
 - **Linux:** `Zync-<version>-x86_64.AppImage` or `Zync-<version>-amd64.deb`. Prefer the `.deb` on Ubuntu 24.04+.
 
-Zync updates itself. It is free during early access.
+Zync updates itself. It is free during early access. You need an access key to use it.
 
 > Early builds are not code-signed yet. On Windows, SmartScreen may warn you: choose **More info → Run anyway**.
 
@@ -43,6 +43,7 @@ npm run bench         # click/typing latency
 npm run dist:linux    # or dist:win; installers go to dist/
 ```
 
+- Admin server and dashboard: [admin/README.md](admin/README.md)
 - Releases: [docs/RELEASE.md](docs/RELEASE.md)
 - Architecture and roadmap: [docs/PLAN.md](docs/PLAN.md)
 - Problems: [open an issue](https://github.com/Kante560/Browse/issues). Logs are under *Help → Open logs folder*.

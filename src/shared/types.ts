@@ -179,6 +179,21 @@ export interface SessionState {
   error?: string
 }
 
+export type AccessError = 'unknown_key' | 'blocked' | 'revoked' | 'bad_hello' | 'offline'
+
+/** May this copy of Zync be used? Decided in the main process (src/main/access.ts). */
+export type AccessState =
+  /** Built without a server address: no access key needed. */
+  | { status: 'off' }
+  | { status: 'key'; busy?: boolean; error?: AccessError }
+  | { status: 'checking' }
+  /** until: when Zync locks if the server stays unreachable. */
+  | { status: 'open'; name: string; online: boolean; until?: number }
+  | { status: 'disconnected' }
+  | { status: 'blocked' }
+  /** The server has been unreachable for too long. */
+  | { status: 'locked' }
+
 export type UpdateState =
   | { status: 'idle' }
   | { status: 'downloading'; version?: string; percent: number }

@@ -101,7 +101,7 @@ zync/
 | 5 | Controls: pause, master election, guardrails, dry-run, catch-up | Manual check + e2e |
 | 6 | UI polish: profile editor, relay log, layouts (2×2, 3×2, 1+N) | — |
 | 7 | Packaging: AppImage, .deb, NSIS, auto-update, CI release (done; see docs/RELEASE.md). Signing: last, after first prod release | Clean install on both OSes |
-| 8 | License keys (after testing) | — |
+| 8 | Access keys + admin dashboard (`admin/`), 24 h offline grace period | `access.spec` passes; server deployed |
 
 ## 6. Risks
 
