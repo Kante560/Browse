@@ -4,6 +4,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // https://zync-admin.zync-app.workers.dev is built into released copies of Zync: never turn it off or rename it.
+  "workers_dev": true,
+  "preview_urls": false,
   // The dashboard. Only /api and /v1 run code; static files are free and unlimited.
   "assets": {
     "directory": "./dist",
