@@ -1,7 +1,7 @@
 {
   "name": "zync",
   "productName": "Zync",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Run several isolated browser accounts side by side and mirror your actions across them.",
   "main": "./out/main/index.js",
   "author": {

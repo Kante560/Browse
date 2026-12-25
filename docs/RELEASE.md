@@ -33,11 +33,11 @@ Apps check 15 s after start, then every 4 h. Updates download in the background,
 
 ## Server address (required for releases)
 
-Release builds ask for an access key and connect to the admin server (`admin/README.md`). Deploy it first, then set the
-GitHub repo variable `ZYNC_SERVER_URL`, to `https://zync-admin.zync-app.workers.dev`. The address is baked in at build
-time, and tagged builds fail without it. Once released, keep that address working: installed apps depend on it.
+Release builds ask for an access key and connect to the admin server (`admin/README.md`) at
+`https://zync-admin.zync-app.workers.dev`. The address is set as `RELEASE_SERVER_URL` in `.github/workflows/release.yml`
+and baked in at build time. Keep it working: installed apps depend on it.
 
-Builds without the variable need no key. CI tests the packaged app in that form, then rebuilds it with the address for release.
+Builds without `ZYNC_SERVER_URL` need no key. CI tests the packaged app in that form, then rebuilds it with the address for release.
 
 ## Release checklist
 
